@@ -1,97 +1,55 @@
 #include <stdio.h>
 #include "pico/stdlib.h"
-#include "hardware/timer.h" // Necessário para acessar as funções de timer de hardware
 #include "sensor_TOF.h"
-#include "sensor_cor.h"
-#include "sensor_imu.h"
 
-// 1. Variável global VOLATILE, pois será alterada pelo timer em paralelo
-volatile float yaw_global = 0.0f;
-
-// 2. Callback do Timer de Hardware que rodará a cada 10ms cravados
-bool imu_timer_callback(struct repeating_timer *t) {
-    float temp_yaw;
-    
-    // O tempo dt é fixo em 0.01s (10ms), pois o timer garante essa precisão física
-    imu_update(0.01f, temp_yaw); 
-    
-    // Atualiza a variável global de forma segura
-    yaw_global = temp_yaw;
-    
-    // Retornar true informa ao sistema para continuar repetindo o timer
-    return true; 
+static const char* status_texto(uint8_t st) {
+    switch (st) {
+        case 0:   return "OK       ";
+        case 1:   return "RUIDO    ";
+        case 2:   return "ABERTO   ";
+        case 4:   return "FORA_RNG ";
+        case 7:   return "WRAP_IGN ";
+        default:  return "AGUARD   ";
+    }
 }
 
 int main() {
     stdio_init_all();
-    while (!stdio_usb_connected()) { sleep_ms(100); }
-    printf("\n--- Sistema Completo Iniciado! ---\n");
+    while (!stdio_usb_connected()) {
+        sleep_ms(100);
+    }
+    sleep_ms(500);
 
-    color_init();
-    printf("Sensor de Cor OK!\n");
-
-    imu_init();
-    printf("Sensor IMU OK!\n");
-
+    printf("\n--- Teste 2x ToF VL53L1X (Alcance Maximo Seguro) ---\n");
     tof_init();
-    printf("Sensor ToF VL53L1X OK!\n");
+    sleep_ms(2500); // Tempo para conferir o log de inicialização
 
-    // 3. Configuração do Timer de Hardware
-    struct repeating_timer timer_imu;
-    // O valor -10 garante que o tempo conte a partir do INÍCIO da interrupção.
-    add_repeating_timer_ms(-10, imu_timer_callback, NULL, &timer_imu);
-
-    // VARIÁVEIS DE ESTADO
-    uint16_t dist_vl53l1x = 1200; // Variável única para o VL53L1X
-    uint16_t c = 0, r = 0, g = 0, b = 0;
-
-    uint32_t last_color_read = 0;
+    uint16_t dist_tof[NUM_TOF] = {TOF_MAX_DIST_MM, TOF_MAX_DIST_MM};
+    uint32_t last_sensor_read = 0;
     uint32_t last_terminal_print = 0;
 
-    uint8_t contador_amarelo = 0;
-    bool sobre_a_placa = false;
-
-    printf("\nA iniciar loop de controle principal...\n");
-
-    // 4. LOOP PRINCIPAL
     while (true) {
         uint32_t current_time = to_ms_since_boot(get_absolute_time());
 
-        // --- LEITURA ToF (Continua em background pelo hardware do sensor) ---
-        tof_update(dist_vl53l1x); // Atualizado para utilizar apenas o VL53L1X
-
-        if (current_time - last_color_read >= 25) {
-            color_update(c, r, g, b);
-            last_color_read = current_time;
-
-            // Validação de Debounce
-            if (detectar_placa_amarela(c, r, g, b)) {
-                contador_amarelo++;
-                
-                // Exige 3 leituras consecutivas (75ms garantidos de amarelo)
-                if (contador_amarelo >= 3 && !sobre_a_placa) { 
-                    sobre_a_placa = true;
-                    printf("--- MARCAÇÃO ENCONTRADA! ---\n");
-                    // AQUI entra a sua chamada para atualizar a matriz de mapeamento
-                }
-            } else {
-                contador_amarelo = 0; // Zera se ver qualquer outra cor
-                sobre_a_placa = false;
-            }
+        // Polling não-bloqueante a cada 10 ms (idêntico ao Core 0)
+        if (current_time - last_sensor_read >= 10) {
+            tof_update(dist_tof);
+            last_sensor_read = current_time;
         }
 
-        // --- ATUALIZAÇÃO DO TERMINAL (A cada 100ms) ---
+        // Atualização do terminal a cada 100 ms com distância filtrada + diagnóstico
         if (current_time - last_terminal_print >= 100) {
-            printf("\033[H\033[J"); 
-            printf("=== DADOS DOS SENSORES ===\n");
-            printf("ToF VL53L1X : %4d mm\n", dist_vl53l1x);
-            printf("Cor  : C:%5u  R:%5u  G:%5u  B:%5u\n", c, r, g, b);
-            
-            // Lemos a variável global atualizada pelo timer
-            printf("IMU  : yaw:%6.2f  \n", yaw_global); 
-            
-            printf("==========================\n");
-            
+            TofDebugInfo d0 = tof_get_debug(0);
+            TofDebugInfo d1 = tof_get_debug(1);
+
+            printf("\033[H\033[J");
+            printf("=== ToF VL53L1X - MODO ALCANCE MAXIMO ===\n");
+            printf("XS4 (0x30): %4u mm | Bruta: %4u mm | St: %u (%s) | Sig: %4u | Amb: %4u\n",
+                   dist_tof[0], d0.dist_bruta, d0.status, status_texto(d0.status), d0.sig_spad, d0.ambient);
+            printf("XS5 (0x31): %4u mm | Bruta: %4u mm | St: %u (%s) | Sig: %4u | Amb: %4u\n",
+                   dist_tof[1], d1.dist_bruta, d1.status, status_texto(d1.status), d1.sig_spad, d1.ambient);
+            printf("=========================================\n");
+
             last_terminal_print = current_time;
         }
     }
