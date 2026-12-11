@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-#define NUM_TOF 4
+#define NUM_TOF 5
 
 #define TOF_MIN_DIST_MM 20
 #define TOF_MAX_DIST_MM 4000
@@ -14,13 +14,13 @@ struct TofDebugInfo {
     uint16_t ambient;    // Luz ambiente captada (kcps)
 };
 
-// Inicializa I2C0 com diagnóstico, reendereça os 4 VL53L1X via XSHUT e aplica o perfil de longo alcance
+// Inicializa I2C0 com diagnóstico passo a passo e configura os 5 VL53L1X via XSHUT
 void tof_init();
 
-// Leitura não-bloqueante com filtro de status e mediana de 3 amostras [0=XS4, 1=XS5, 2=XS3, 3=XS2]
+// Leitura não-bloqueante com filtro de status e mediana de 3 amostras [0=XS4, 1=XS5, 2=XS3, 3=XS2, 4=XS1]
 void tof_update(uint16_t dist_tof[NUM_TOF]);
 
-// Funções auxiliares para diagnóstico e exibição sincronizada no terminal
+// Funções auxiliares para exibição sincronizada no terminal
 TofDebugInfo tof_get_debug(int idx);
 const char* tof_get_nome(int idx);
 uint8_t tof_get_endereco(int idx);

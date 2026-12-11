@@ -20,7 +20,7 @@ int main() {
     }
     sleep_ms(500);
 
-    printf("\n--- Teste 4x ToF VL53L1X (Alcance Maximo + Diagnostico) ---\n");
+    printf("\n--- Teste 5x ToF VL53L1X (Alcance Maximo + Diagnostico) ---\n");
     tof_init();
 
     bool algum_ativo = false;
@@ -32,15 +32,19 @@ int main() {
 
     if (!algum_ativo) {
         printf("\nNenhum sensor foi iniciado. Log mantido na tela para diagnostico.\n");
+        fflush(stdout);
         while (true) {
             sleep_ms(1000);
         }
     }
 
     printf("\nIniciando leituras em 5 segundos...\n");
+    fflush(stdout);
     sleep_ms(5000);
 
-    uint16_t dist_tof[NUM_TOF] = {TOF_MAX_DIST_MM, TOF_MAX_DIST_MM, TOF_MAX_DIST_MM, TOF_MAX_DIST_MM};
+    uint16_t dist_tof[NUM_TOF] = {
+        TOF_MAX_DIST_MM, TOF_MAX_DIST_MM, TOF_MAX_DIST_MM, TOF_MAX_DIST_MM, TOF_MAX_DIST_MM
+    };
     uint32_t last_sensor_read = 0;
     uint32_t last_terminal_print = 0;
 
@@ -56,7 +60,7 @@ int main() {
         // Atualização do terminal a cada 100 ms
         if (current_time - last_terminal_print >= 100) {
             printf("\033[H\033[J");
-            printf("=== 4x ToF VL53L1X - MODO ALCANCE MAXIMO ===\n");
+            printf("=== 5x ToF VL53L1X - MODO ALCANCE MAXIMO ===\n");
             for (int i = 0; i < NUM_TOF; i++) {
                 if (!tof_esta_ativo(i)) {
                     printf("%s (0x%02X): [INATIVO - falhou no boot]\n",
